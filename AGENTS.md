@@ -77,27 +77,15 @@ The rules that keep the layers worth having:
 | Types only | `make types` |
 | Tests only | `make test` |
 | Tests, in parallel | `make test-fast` |
-| The guard, locally | `make guard` (any two refs: `BASE=… HEAD=… make guard`) |
 | Run the app | `uv run lfm similar "Burial"` / `uv run lfm tui "Burial"` |
 
-`make check` is lint + types + tests; CI runs it as separate jobs and adds two the
-Makefile does not have: `diff-cover coverage.xml --compare-branch=origin/main
---fail-under=80` (pull requests only) and a `security` job. Run the diff-cover
-line before pushing, regenerating `coverage.xml` in the same command — a stale
-file prints the previous diff's numbers and reads as a pass or a failure that has
-nothing to do with the change.
+`make check` is lint + types + tests. Nothing runs it for you on a pull request, so run
+it before pushing, along with `uv run diff-cover coverage.xml
+--compare-branch=origin/main --fail-under=80`. Regenerate `coverage.xml` in the same
+command — a stale file prints the previous diff's numbers and reads as a pass or a
+failure that has nothing to do with the change.
 
-The `guard` job is `.gitea/guard.py`, which `make guard` runs here against any two
-refs: a check nobody can run before pushing is a check nobody trusts. It reports
-which test files were touched and fails only on substance — a test function that no
-longer exists; a test whose **own** assertion count fell (per test, not the suite's
-total, which let a gutted test hide behind a new one until #145's second pass); an
-added skip/xfail/ignore; a `pyproject.toml` change that is anything but the version
-line; or a change to `.gitea/`, the Makefile or another build entry point. Touching
-a test file, adding tests to one, or moving tests between files is not itself a
-failure — that was the old behaviour, and #145 replaced it. Neither is a version
-bump on its own, for the same reason. Explain a real hit on the PR; never weaken a
-test or move it to dodge it.
+Never weaken a test, skip it or move it to get a change through.
 
 ## Testing
 
