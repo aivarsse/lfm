@@ -1,5 +1,6 @@
 """The application: screens, bindings, theme, and the key sheet that reads them."""
 
+import math
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
@@ -170,6 +171,7 @@ class LfmApp(App[None]):
         self.playing_artist: str | None = None
         self.playing_index: int | None = None
         self.playing_album: str = ""  # "" for a top-tracks queue
+        self.queue_page: ArtistDetail | None = None  # the page that started what is playing
         self.repeat_on = False
         self.muted_volume: int | None = None
         # The repeat mark fades in when it is switched on: a start time the bar reads,
@@ -441,9 +443,10 @@ class LfmApp(App[None]):
         status = await self.player.status()
         if status.volume > 0:
             self.muted_volume = int(status.volume)
-            self.player.volume = 0.0
+            # Through the player, not onto its `volume`: that only reaches the next mpv.
+            await self.player.change_volume(-math.ceil(status.volume))
         elif self.muted_volume is not None:  # m: back to where it was
-            self.player.volume = float(self.muted_volume)
+            await self.player.change_volume(self.muted_volume)
             self.muted_volume = None
         await self._tick_bars()
 
@@ -574,6 +577,26 @@ class LfmApp(App[None]):
         # and redraw the bars now: their palette follows the theme object, but they would
         # otherwise keep the old one until the clock next came round, half a second later
         self.run_worker(self._tick_bars(), group="theme")
+
+    def take_queue(self, page: ArtistDetail) -> None:
+        """Make `page` the one whose queue is playing; every other page lets go of its own."""
+        self.queue_page = page
+        for screen in self.screen_stack:
+            if isinstance(screen, ArtistDetail) and screen is not page:
+                screen.release_queue()
+
+    def advances_queue(self, page: ArtistDetail) -> bool:
+        """Whether `page` is the one to act when a track ends.
+
+        Pages of the same artist all point at the playing row, so holding an index is not
+        enough: the page that started the track acts. Once that page has been closed, the
+        topmost one still pointing at the row takes over.
+        """
+        pages = [screen for screen in self.screen_stack if isinstance(screen, ArtistDetail)]
+        if self.queue_page in pages:
+            return page is self.queue_page
+        holders = [one for one in pages if one._queue_index is not None]
+        return bool(holders) and page is holders[-1]
 
     def action_jump_playing(self) -> None:
         """`f`: go to the screen that owns the playing queue and show its row."""

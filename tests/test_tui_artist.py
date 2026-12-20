@@ -1347,6 +1347,62 @@ async def test_reopening_an_artist_remembers_what_is_playing():
         assert str(marker.content) == MARK
 
 
+async def _open_on_top(app, pilot, artist: str) -> ArtistDetail:
+    page = ArtistDetail(artist, app.client, app.player, app.options)
+    await app.push_screen(page)
+    await app.workers.wait_for_complete()
+    await pilot.pause()
+    return page
+
+
+async def test_only_the_page_that_is_playing_advances():
+    """A page left underneath kept its index, and played its own next track as well."""
+    player = FakePlayer()
+    app = make_app(player, artist="Burial")
+    async with app.run_test(size=(100, 30)) as pilot:
+        below = await played_first_track(app, pilot)
+        above = await _open_on_top(app, pilot, "Kode9")
+        await pilot.press("enter")
+        await app.workers.wait_for_complete()
+        assert below._queue_index is None
+
+        player.finish()
+        await app._tick_bars()
+        assert player.played[2:] == [("Kode9", "Sine")]
+        assert above._queue_index == 1
+
+
+async def test_two_pages_of_one_artist_advance_once_and_stay_in_step():
+    player = FakePlayer()
+    app = make_app(player, artist="Burial")
+    async with app.run_test(size=(100, 30)) as pilot:
+        below = await played_first_track(app, pilot)
+        above = await _open_on_top(app, pilot, "Burial")
+        assert above._queue_index == 0
+
+        player.finish()
+        await app._tick_bars()
+        assert player.played == [("Burial", "Black Sun"), ("Burial", "Sine")]
+        assert (below._queue_index, above._queue_index) == (1, 1)
+
+
+async def test_the_queue_survives_closing_the_page_that_started_it():
+    player = FakePlayer()
+    app = make_app(player, artist="Burial")
+    async with app.run_test(size=(100, 30)) as pilot:
+        below = await opened_detail(app, pilot)
+        await _open_on_top(app, pilot, "Burial")
+        await pilot.press("enter")  # started from the page on top
+        await app.workers.wait_for_complete()
+        await pilot.press("b")
+        await pilot.pause()
+        assert app.screen is below
+
+        player.finish()
+        await app._tick_bars()
+        assert player.played == [("Burial", "Black Sun"), ("Burial", "Sine")]
+
+
 async def test_switching_tabs_never_empties_the_list(monkeypatch):
     """The window used to be cleared first, so a frame showed it empty before the rows came.
 

@@ -309,6 +309,14 @@ class ArtistDetail(WithPlayerBar):
             return
         self._queue_id, self._queue_index = where, index
 
+    def release_queue(self) -> None:
+        """Another page is playing now: let go, unless it is playing this page's own list."""
+        self._queue_index = None
+        owner = self.lfm.queue_page
+        # A radio's index counts rows of the radio, which no other page has.
+        if owner is not None and owner._queue_index is not None and owner._queue_id != "radio":
+            self._claim_queue()
+
     def _queue_is_on_screen(self) -> bool:
         """Whether the list this tab shows is the list the playing row belongs to.
 
@@ -773,6 +781,7 @@ class ArtistDetail(WithPlayerBar):
         self.lfm.playing_artist = seed[0]  # the row's artist: a radio row names its own
         self.lfm.playing_index = index
         self.lfm.playing_album = self._queue_album()
+        self.lfm.take_queue(self)
         self._update_markers(paused=False)
         self.run_worker(self._start_spectrum())  # the chosen source is playing: bring the bars up
 
@@ -796,7 +805,9 @@ class ArtistDetail(WithPlayerBar):
         await self.refresh_playback_bar(status)
         if not status.playing:
             await self._stop_spectrum()
-            if status.finished:
+            if not self.lfm.advances_queue(self):
+                pass  # another page's queue: that page moves it on, or reports the failure
+            elif status.finished:
                 await self._advance()  # it played through, so the next one may follow
             elif self._queue_index is not None:
                 # it died mid-track: stop here rather than skipping on, and say so
@@ -913,6 +924,7 @@ class ArtistDetail(WithPlayerBar):
         self._stop_pending = False  # a new play is a new intent
         self._switching = True
         self._queue_index = None
+        self.lfm.take_queue(self)
         self.lfm.resolving = f"{artist} — {name}"
         try:
             result = await self.player.play(artist, name)
@@ -944,6 +956,7 @@ class ArtistDetail(WithPlayerBar):
             self.lfm.playing_artist = artist
             self.lfm.playing_index = index
             self.lfm.playing_album = self._queue_album()
+            self.lfm.take_queue(self)  # again: pages on this artist can now follow the row
             self.lfm.start_play(artist, name, self._queue_album())
             if follow and self._tab == self._queue_id:  # the row is only visible in its tab
                 self.query_one("#tracks", ListView).index = index

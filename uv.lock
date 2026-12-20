@@ -507,7 +507,7 @@ wheels = [
 
 [[package]]
 name = "lfm"
-version = "0.40.9"
+version = "0.40.10"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
