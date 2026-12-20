@@ -8,6 +8,7 @@ from contextlib import suppress
 from pathlib import Path
 
 import pytest
+from tuihelpers import FakeClient
 
 from lfm.playback import player as player_module
 from lfm.playback.player import (
@@ -30,6 +31,7 @@ from lfm.playback.player import (
     spawn_kwargs,
     stream_url_cmd,
 )
+from lfm.ui.app import LfmApp
 
 # A stand-in for mpv that speaks enough of its JSON IPC protocol to drive the
 # player. FAKE_MPV_MODE selects the behaviour under test:
@@ -654,6 +656,18 @@ async def test_volume_is_clamped_and_remembered_across_tracks(fake_mpv: str, fak
     assert await player.change_volume(-5) == VOLUME_MAX - 5
     await player.stop()
     assert (await player.status()).volume == float(VOLUME_MAX - 5)
+
+
+async def test_mute_reaches_the_mpv_that_is_playing(fake_mpv: str, fake_ytdlp: str):
+    """`m` used to change only the level handed to the *next* mpv."""
+    player = MpvPlayer(mpv=fake_mpv, ytdlp=fake_ytdlp)
+    app = LfmApp(FakeClient(), player)
+    async with app.run_test():
+        await player.play("Burial", "Archangel")
+        await app.action_mute()
+        assert await player._get("volume") == 0
+        await app.action_mute()
+        assert await player._get("volume") == 100
 
 
 def test_spawn_kwargs_uses_pdeathsig_on_linux(monkeypatch: pytest.MonkeyPatch):

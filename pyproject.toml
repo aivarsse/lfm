@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "lfm"
-version = "0.40.9"
+version = "0.40.10"
 description = "Similar-artist finder CLI on the Last.fm API."
 readme = "README.md"
 license = { text = "MIT" }

@@ -28,7 +28,7 @@ class Player(Protocol):
 
     async def change_volume(self, delta: int) -> int: ...
 
-    volume: float  # read for mute, written by `m`
+    volume: float  # the session level; `change_volume` is what reaches mpv
 
     async def stop(self) -> None: ...
 
